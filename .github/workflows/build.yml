@@ -7,12 +7,6 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - name: Recuperer la bibliotheque d'animation
-        run: |
-          git clone -q https://github.com/b5nt/Widgetnimation /tmp/anim
-          git -C /tmp/anim checkout -q 5d9c2031014e68a1314b8fbf5edd1f948789b6e6
-          mkdir -p Vendor
-          cp -R /tmp/anim/Widget/Frameworks/ClockHandRotationEffect.xcframework Vendor/
       - name: Generer le projet Xcode
         run: |
           brew install xcodegen
@@ -20,14 +14,14 @@ jobs:
       - name: Compiler
         run: |
           set -o pipefail
-          xcodebuild -project MesWidgets.xcodeproj -target MesWidgets -configuration Release \
-            -sdk iphoneos SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -version
+          xcodebuild -project MesWidgets.xcodeproj -scheme MesWidgets -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
       - name: Creer l'IPA
         run: |
           mkdir -p Payload
-          cp -R build/Release-iphoneos/MesWidgets.app Payload/
+          cp -R build/Build/Products/Release-iphoneos/MesWidgets.app Payload/
           APP=Payload/MesWidgets.app
-          codesign -f -s - "$APP"/Frameworks/*.framework
           codesign -f -s - --entitlements entitlements.plist "$APP"/PlugIns/MesWidgetsExtension.appex
           codesign -f -s - --entitlements entitlements.plist "$APP"
           zip -qry MesWidgets.ipa Payload
