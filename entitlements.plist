@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>com.apple.security.application-groups</key>
-  <array><string>group.fr.claraquette.meswidgets</string></array>
+  <array><string>group.fr.widgette.meswidgets</string></array>
 </dict>
 </plist>

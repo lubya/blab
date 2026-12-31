@@ -45,7 +45,7 @@ enum Store {
         let groupes = groupesDuProfil
         return groupes.first { $0.contains("meswidgets") }
             ?? groupes.first
-            ?? "group.fr.claraquette.meswidgets"
+            ?? "group.fr.widgette.meswidgets"
     }
 
     static var racine: URL? {
@@ -71,7 +71,7 @@ enum Store {
         guard let dir = dossier(creation.id) else { throw Erreur.groupe }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         for (i, image) in images.enumerated() {
-            try image.pngData()?.write(to: dir.appendingPathComponent("\(i).png"))
+            try compresser(image)?.write(to: dir.appendingPathComponent("\(i).img"))
         }
         try ecrire(liste() + [creation])
     }
@@ -81,11 +81,35 @@ enum Store {
         try? ecrire(liste().filter { $0.id != creation.id })
     }
 
-    static func images(_ creation: Creation) -> [UIImage] {
-        guard let dir = dossier(creation.id) else { return [] }
-        return (0..<creation.nombreImages).compactMap {
-            UIImage(contentsOfFile: dir.appendingPathComponent("\($0).png").path)
+    /// JPEG (bien plus leger) si l'image est opaque, PNG si elle a de la transparence
+    static func compresser(_ image: UIImage) -> Data? {
+        transparente(image) ? image.pngData() : image.jpegData(compressionQuality: 0.8)
+    }
+
+    private static func transparente(_ image: UIImage) -> Bool {
+        guard let cg = image.cgImage else { return true }
+        let w = cg.width, h = cg.height
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        return pixels.withUnsafeMutableBytes { tampon -> Bool in
+            guard let ctx = CGContext(data: tampon.baseAddress, width: w, height: h,
+                                      bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return true }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return stride(from: 3, to: tampon.count, by: 4).contains { tampon[$0] < 250 }
         }
+    }
+
+    static func image(_ creation: Creation, _ index: Int) -> UIImage? {
+        guard let dir = dossier(creation.id) else { return nil }
+        // "png" : images enregistrees par la premiere version
+        return UIImage(contentsOfFile: dir.appendingPathComponent("\(index).img").path)
+            ?? UIImage(contentsOfFile: dir.appendingPathComponent("\(index).png").path)
+    }
+
+    static func images(_ creation: Creation) -> [UIImage] {
+        (0..<creation.nombreImages).compactMap { image(creation, $0) }
     }
 
     enum Erreur: LocalizedError {

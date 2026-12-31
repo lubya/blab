@@ -2,53 +2,79 @@ import ImageIO
 import UIKit
 
 struct Media {
-    var images: [UIImage]
-    var duree: Double
+    /// Images de l'apercu et du widget
+    var images: [UIImage] = []
+    /// Duree de la boucle en secondes (0 pour une image fixe)
+    var duree: Double = 0
+    /// Duree du GIF d'origine
+    private(set) var dureeTotale: Double = 0
 
-    static let maxImages = 30
+    var estAnime: Bool { fins.count > 1 }
 
-    /// Lit une photo ou un GIF. Les longs GIF sont reduits a 30 images, meme duree.
-    static func lire(_ data: Data) -> Media? {
+    private let source: CGImageSource
+    /// Instant de fin de chaque image du GIF
+    private var fins: [Double] = []
+
+    static let nombreImages = 48
+    /// Durees de boucle possibles : 2 s = 24 FPS ... 6 s = 8 FPS
+    static let boucles = [2, 3, 4, 5, 6]
+
+    init?(_ data: Data) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        self.source = source
         let total = CGImageSourceGetCount(source)
         guard total > 0 else { return nil }
 
-        var delais: [Double] = []
-        for i in 0..<total {
-            let props = CGImageSourceCopyPropertiesAtIndex(source, i, nil) as? [CFString: Any]
-            let gif = props?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
-            let d = (gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
-                ?? (gif?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
-            delais.append(d < 0.02 ? 0.1 : d)
+        if CGImageSourceGetType(source) as String? == "com.compuserve.gif", total > 1 {
+            var temps = 0.0
+            for i in 0..<total {
+                let props = CGImageSourceCopyPropertiesAtIndex(source, i, nil) as? [CFString: Any]
+                let gif = props?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+                let d = (gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
+                    ?? (gif?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
+                temps += d < 0.02 ? 0.1 : d
+                fins.append(temps)
+            }
+            dureeTotale = temps
         }
-        let duree = delais.reduce(0, +)
+        generer(boucle: Media.boucles[0])
+        if images.isEmpty { return nil }
+    }
 
-        // Echantillonnage regulier dans le temps, pour respecter les delais variables
-        let nombre = total == 1 ? 1 : maxImages
-        var indices: [Int] = []
-        var fin = delais[0]
-        var courant = 0
-        for k in 0..<nombre {
-            let t = duree * (Double(k) + 0.5) / Double(nombre)
-            while t > fin && courant < total - 1 { courant += 1; fin += delais[courant] }
-            indices.append(courant)
+    /// 48 images par boucle : une boucle plus longue = moins de FPS
+    mutating func generer(boucle: Int) {
+        guard estAnime else {
+            images = [decoder(0, taille: 1600)].compactMap { $0 }
+            duree = 0
+            return
         }
+        duree = Double(boucle)
+        // Un GIF court est repete un nombre entier de fois pour boucler sans saut.
+        // Un GIF long est coupe a la duree de la boucle.
+        let lu = dureeTotale <= duree
+            ? max(1, (duree / dureeTotale).rounded()) * dureeTotale
+            : duree
+        var cache: [Int: UIImage] = [:]
+        var resultat: [UIImage] = []
+        for k in 0..<Media.nombreImages {
+            let t = (lu * (Double(k) + 0.5) / Double(Media.nombreImages))
+                .truncatingRemainder(dividingBy: dureeTotale)
+            let i = fins.firstIndex { t < $0 } ?? fins.count - 1
+            if cache[i] == nil { cache[i] = decoder(i, taille: 600) }
+            if let image = cache[i] { resultat.append(image) }
+        }
+        images = resultat
+    }
 
+    /// Reduit l'image des la lecture pour limiter la memoire
+    private func decoder(_ index: Int, taille: Int) -> UIImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: total == 1 ? 2000 : 800
+            kCGImageSourceThumbnailMaxPixelSize: taille
         ]
-        var cache: [Int: UIImage] = [:]
-        var images: [UIImage] = []
-        for i in indices {
-            if cache[i] == nil,
-               let cg = CGImageSourceCreateThumbnailAtIndex(source, i, options as CFDictionary) {
-                cache[i] = UIImage(cgImage: cg)
-            }
-            if let image = cache[i] { images.append(image) }
-        }
-        return images.isEmpty ? nil : Media(images: images, duree: total == 1 ? 0 : duree)
+        return CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary)
+            .map { UIImage(cgImage: $0) }
     }
 
     /// Recadrage : zoom >= 1, decalage exprime en fraction du cadre.

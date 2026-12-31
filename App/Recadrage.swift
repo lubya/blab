@@ -1,7 +1,9 @@
 import SwiftUI
 
 struct Recadrage: View {
-    let media: Media
+    @State var media: Media
+    /// Position du curseur : a droite = plus fluide
+    @State private var cran = Double(Media.boucles.count - 1)
     let nomParDefaut: String
     let termine: () -> Void
 
@@ -28,6 +30,7 @@ struct Recadrage: View {
                 Text("Glisse pour déplacer, pince pour zoomer")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Recentrer") { recentrer() }
+                if media.estAnime { reglageFPS }
                 TextField(nomParDefaut, text: $nom).textFieldStyle(.roundedBorder)
                 if let erreur { Text(erreur).foregroundStyle(.red) }
                 Spacer()
@@ -38,6 +41,25 @@ struct Recadrage: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { fermer() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Enregistrer") { enregistrer() } }
             }
+        }
+    }
+
+    private var boucle: Int { Media.boucles[Media.boucles.count - 1 - Int(cran)] }
+
+    private var reglageFPS: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text("Fluidité : \(String(format: "%g", Double(Media.nombreImages) / Double(boucle))) FPS")
+                Spacer()
+                Text("Boucle de \(boucle) s · GIF : \(String(format: "%.1f", media.dureeTotale)) s")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.subheadline)
+            Slider(value: $cran, in: 0...Double(Media.boucles.count - 1), step: 1) { enCours in
+                if !enCours { media.generer(boucle: boucle) }
+            }
+            Text("Moins de FPS = une partie plus longue du GIF")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 

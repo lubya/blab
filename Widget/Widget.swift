@@ -1,5 +1,4 @@
 import AppIntents
-import ClockHandKit
 import SwiftUI
 import WidgetKit
 
@@ -53,29 +52,39 @@ struct Fournisseur: AppIntentTimelineProvider {
     }
 }
 
-/// Grand arc presque droit qui sert de masque
-struct Arc: Shape {
-    let debut: Double
-    let fin: Double
-    let rayon: Double
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: rayon,
-                 startAngle: .degrees(debut), endAngle: .degrees(fin), clockwise: false)
-        return p
+/// Texte minuteur affiche avec une police speciale : carre plein pendant 1 s
+/// toutes les "boucle" secondes, invisible le reste du temps. iOS le met a jour seul.
+struct Clignotant: View {
+    let depart: Date
+    let boucle: Int
+    let cote: CGFloat
+
+    var body: some View {
+        Text(depart, style: .timer)
+            .font(.custom("ClignoteP\(boucle)", fixedSize: cote))
+            .lineLimit(1)
+            // on garde seulement le dernier caractere (les secondes), au centre
+            .frame(width: cote * 9, height: cote)
+            .multilineTextAlignment(.trailing)
+            .offset(x: -cote * 4)
+            .frame(width: cote, height: cote)
+            .clipped()
     }
 }
 
-/// Toutes les images sont empilees ; le masque tournant n'en montre qu'une a la fois
+/// Toutes les images sont empilees ; deux masques clignotants decales
+/// ne laissent voir chacune que pendant sa part de la boucle
 struct GifAnime: View {
     let images: [UIImage]
-    let duree: Double
+    let boucle: Int
+    let date: Date
     let cadre: CGSize
 
     var body: some View {
         let cote = max(cadre.width, cadre.height)
-        let rayon = Double(cote) * 50
-        let angle = 360.0 / Double(images.count)
+        let pas = Double(boucle) / Double(images.count)
+        // dans le passe, pour que tous les minuteurs soient deja lances
+        let base = Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.rounded(.down) - 120)
         ZStack {
             ForEach(images.indices, id: \.self) { i in
                 Image(uiImage: images[i])
@@ -83,15 +92,14 @@ struct GifAnime: View {
                     .scaledToFill()
                     .frame(width: cadre.width, height: cadre.height)
                     .clipped()
-                    .mask(
-                        Arc(debut: -angle * Double(i + 1), fin: -angle * Double(i), rayon: rayon)
-                            .stroke(style: StrokeStyle(lineWidth: cote * 1.5, lineCap: .butt))
-                            .frame(width: cadre.width, height: cadre.height)
-                            .clockHandRotationEffect(period: duree)
-                            .offset(y: rayon)
-                    )
+                    .mask(Clignotant(depart: base.addingTimeInterval(Double(i) * pas),
+                                     boucle: boucle, cote: cote))
+                    // 5 ms de recouvrement pour eviter un clignotement entre deux images
+                    .mask(Clignotant(depart: base.addingTimeInterval(Double(i + 1) * pas - 1 + 0.005),
+                                     boucle: boucle, cote: cote))
             }
         }
+        .frame(width: cadre.width, height: cadre.height)
     }
 }
 
@@ -101,7 +109,8 @@ struct Vue: View {
         GeometryReader { geo in
             let images = entree.creation.map(Store.images) ?? []
             if images.count > 1, let c = entree.creation {
-                GifAnime(images: images, duree: c.duree, cadre: geo.size)
+                GifAnime(images: images, boucle: min(max(Int(c.duree.rounded()), 2), 6),
+                         date: entree.date, cadre: geo.size)
             } else if let image = images.first {
                 Image(uiImage: image).resizable().scaledToFill()
                     .frame(width: geo.size.width, height: geo.size.height).clipped()
@@ -115,12 +124,12 @@ struct Vue: View {
 }
 
 @main
-struct MesWidgets: Widget {
+struct Widgette: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "MesWidgets", intent: ChoixImage.self, provider: Fournisseur()) { e in
             Vue(entree: e).containerBackground(.clear, for: .widget)
         }
-        .configurationDisplayName("Mes Widgets")
+        .configurationDisplayName("Widgette")
         .description("Une image ou un GIF")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
