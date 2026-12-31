@@ -3,6 +3,10 @@ options:
   bundleIdPrefix: fr.claraquette
   deploymentTarget:
     iOS: "17.0"
+packages:
+  ClockHandKit:
+    url: https://github.com/giljihun/ClockHandKit
+    revision: 959188c4384d4040066bf49486faa4bebf33266a
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -14,6 +18,7 @@ targets:
     type: application
     platform: iOS
     sources: [App, Shared]
+    scheme: {}
     info:
       path: App/Info.plist
       properties:
@@ -27,8 +32,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: fr.claraquette.meswidgets
     dependencies:
       - target: MesWidgetsExtension
-      - framework: Vendor/ClockHandRotationEffect.xcframework
-        embed: true
   MesWidgetsExtension:
     type: app-extension
     platform: iOS
@@ -44,7 +47,5 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: fr.claraquette.meswidgets.widget
-        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
     dependencies:
-      - framework: Vendor/ClockHandRotationEffect.xcframework
-        embed: false
+      - package: ClockHandKit
