@@ -1,5 +1,5 @@
 import AppIntents
-import ClockHandRotationEffect
+import ClockHandKit
 import SwiftUI
 import WidgetKit
 
