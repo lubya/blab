@@ -25,11 +25,27 @@ struct Creation: Codable, Identifiable, Hashable {
 }
 
 enum Store {
-    /// SideStore renomme le groupe et l'ecrit dans ALTAppGroups
+    /// SideStore renomme le groupe (suffixe propre a ton compte).
+    /// Le vrai nom est lu dans le profil de signature installe avec l'appli.
+    static var groupesDuProfil: [String] {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let texte = String(data: data, encoding: .isoLatin1),
+              let debut = texte.range(of: "<?xml"),
+              let fin = texte.range(of: "</plist>", range: debut.upperBound..<texte.endIndex),
+              let xml = String(texte[debut.lowerBound..<fin.upperBound]).data(using: .isoLatin1),
+              let plist = try? PropertyListSerialization.propertyList(from: xml, options: [], format: nil),
+              let profil = plist as? [String: Any],
+              let droits = profil["Entitlements"] as? [String: Any]
+        else { return [] }
+        return droits["com.apple.security.application-groups"] as? [String] ?? []
+    }
+
     static var groupe: String {
-        let base = "group.fr.claraquette.meswidgets"
-        let groupes = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
-        return groupes.first { $0.contains("meswidgets") } ?? groupes.first ?? base
+        let groupes = groupesDuProfil
+        return groupes.first { $0.contains("meswidgets") }
+            ?? groupes.first
+            ?? "group.fr.claraquette.meswidgets"
     }
 
     static var racine: URL? {
@@ -75,7 +91,7 @@ enum Store {
     enum Erreur: LocalizedError {
         case groupe
         var errorDescription: String? {
-            "Stockage partagé inaccessible. Réinstalle avec SideStore en gardant les extensions."
+            "Stockage partagé inaccessible. Groupes du profil : " + (Store.groupesDuProfil.isEmpty ? "aucun" : Store.groupesDuProfil.joined(separator: ", "))
         }
     }
 }
